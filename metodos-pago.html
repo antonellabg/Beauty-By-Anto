@@ -187,14 +187,20 @@
       border-top:2px solid #c7a450; margin-top:20px; padding-top:20px;
     }
   </style>
+  <!-- Temporada (Navidad / combos): se prende y apaga desde temporada.js -->
+  <link rel="stylesheet" href="temporada.css?v=1">
+  <style>html.navidad .brand .logo-navidad-d{ height:70px; margin:0; }</style>
+  <script src="temporada.js?v=1"></script>
 </head>
-<body>
+<body data-sin-nieve>
 
   <header class="site-header">
     <div class="container topbar">
       <a class="brand" href="inicio.html">
         <img class="logo-desktop" src="imagotipo-header-v2.png" alt="Beauty By Anto — La belleza de encontrarte">
         <img class="logo-mobile" src="imagotipo-header-mobile-v2.png" alt="Beauty By Anto — La belleza de encontrarte">
+        <img class="logo-navidad-d" src="logo-navidad-beauty-v1.png" alt="Beauty By Anto">
+        <img class="logo-navidad-m" src="logo-navidad-bba-v1.png" alt="Beauty By Anto">
       </a>
       <a class="back-link" href="inicio.html">‹ Volver a la tienda</a>
     </div>
@@ -212,6 +218,10 @@
         <div class="summary-discount" id="summaryDiscountRow" style="display:none;">
           <span id="summaryDiscountLabel">Descuento</span>
           <span id="summaryDiscountValue">-$0.00</span>
+        </div>
+        <div class="summary-discount" id="summaryAdvientoRow" style="display:none;">
+          <span id="summaryAdvientoLabel">🎁 Calendario de adviento</span>
+          <span id="summaryAdvientoValue">-$0.00</span>
         </div>
         <div class="summary-total">
           <span>Total</span>
@@ -368,10 +378,15 @@
       return coupon.percent;
     }
 
-    function cartTotal(){
+    function totalConCupon(){
       const total = productsTotal();
       if(!appliedCoupon) return total;
       return total - (total * appliedCoupon.percent / 100);
+    }
+
+    function cartTotal(){
+      const total = totalConCupon();
+      return total - descuentoAdviento(total);
     }
 
     function todayArgentina(){
@@ -382,6 +397,43 @@
       return new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
     }
 
+    /* ---------- regalo del calendario de adviento ----------
+       Si la clienta abrió HOY la ventanita con descuento (en el inicio),
+       adviento.js lo dejó anotado en este navegador. Acá lo validamos
+       contra la fecha del servidor (no la del celu), así un regalo solo
+       vale el día que le corresponde. */
+    const ADVIENTO_KEY = "bba-adviento-2026-regalo";
+    let regaloAdviento = null; // { dia, monto }
+
+    async function fechaServidorArgentina(){
+      try{
+        const r = await fetch(location.origin + "/?_t=" + Date.now(), { method: "HEAD", cache: "no-store" });
+        const h = r.headers.get("date");
+        if(h && !isNaN(Date.parse(h))){
+          return new Date(h).toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+        }
+      }catch(e){}
+      return todayArgentina();
+    }
+
+    const regaloAdvientoListo = (async () => {
+      let g = null;
+      try{ g = JSON.parse(localStorage.getItem(ADVIENTO_KEY) || "null"); }catch(e){}
+      if(!g || !(Number(g.monto) > 0)) return;
+      const hoy = await fechaServidorArgentina();
+      if(g.fecha === hoy){
+        regaloAdviento = { dia: g.dia, monto: Number(g.monto) };
+      }else{
+        localStorage.removeItem(ADVIENTO_KEY); // era de otro día: ya no vale
+      }
+    })();
+
+    // Nunca descuenta más que el total de los productos (el envío no se cubre).
+    function descuentoAdviento(base){
+      if(!regaloAdviento) return 0;
+      return Math.min(regaloAdviento.monto, Math.max(0, base));
+    }
+
     function renderSummary(){
       const list = $("#summaryItems");
       const discountRow = $("#summaryDiscountRow");
@@ -389,6 +441,7 @@
         list.innerHTML = `<p class="empty-cart">No hay productos cargados. Volvé a la tienda para armar tu pedido.</p>`;
         $("#summaryTotal").textContent = "$0.00";
         discountRow.style.display = "none";
+        $("#summaryAdvientoRow").style.display = "none";
         return;
       }
       let total = 0;
@@ -408,9 +461,21 @@
         discountRow.style.display = "none";
       }
 
+      const advRow = $("#summaryAdvientoRow");
+      const advDesc = descuentoAdviento(total);
+      if(advDesc > 0){
+        $("#summaryAdvientoLabel").textContent = `🎁 Calendario de adviento (${regaloAdviento.dia}/12)`;
+        $("#summaryAdvientoValue").textContent = `-$${advDesc.toFixed(2)}`;
+        advRow.style.display = "flex";
+        total -= advDesc;
+      }else{
+        advRow.style.display = "none";
+      }
+
       $("#summaryTotal").textContent = `$${total.toFixed(2)}`;
     }
     renderSummary();
+    regaloAdvientoListo.then(() => { renderSummary(); updateWhatsappLinks(); });
 
     /* ---------- aplicar código de descuento ---------- */
     function setDiscountMsg(text, kind){
@@ -549,6 +614,7 @@
 
     function buildResumenTexto(session){
       let texto = cart.map(item => `${item.title} x${item.qty}`).join("\n");
+      if(regaloAdviento) texto += `\n\n🎁 Calendario de adviento ${regaloAdviento.dia}/12: -$${descuentoAdviento(totalConCupon()).toLocaleString("es-AR")}`;
       texto += `\n\nTotal: $${cartTotal().toLocaleString("es-AR")}`;
       if(session.displayName) texto += `\nCliente: ${session.displayName}`;
       if(session.email) texto += ` (${session.email})`;
@@ -558,12 +624,14 @@
     async function saveOrderToFirestore(){
       if(cart.length === 0) return;
       if(!window.firebaseDb) return;
+      await regaloAdvientoListo;
       const { db, collection, addDoc, serverTimestamp } = window.firebaseDb;
       const session = getSessionData();
       try{
         orderDocRef = await addDoc(collection(db, "pedidos"), {
           items: cart.map(item => ({ id: item.id, title: item.title, price: item.price, qty: item.qty })),
           total: cartTotal(),
+          regaloAdviento: regaloAdviento ? { dia: regaloAdviento.dia, descuento: descuentoAdviento(totalConCupon()) } : null,
           clienteNombre: session.displayName || "",
           clienteEmail: session.email || "",
           clienteTelefono: "",
@@ -629,9 +697,10 @@
       let msg = "¡Hola! Quiero confirmar mi pedido en Beauty by Anto 💕\n\n";
       if(nombre) msg += `Nombre: ${nombre}\n\n`;
       msg += "🛍️ Mi pedido:\n" + lineas.join("\n") + "\n\n";
-      if(appliedCoupon){
+      if(appliedCoupon || regaloAdviento){
         msg += `Subtotal: $${subtotal.toLocaleString("es-AR")}\n`;
-        msg += `🏷️ Código ${appliedCoupon.code} (-${appliedCoupon.percent}%)\n`;
+        if(appliedCoupon) msg += `🏷️ Código ${appliedCoupon.code} (-${appliedCoupon.percent}%)\n`;
+        if(regaloAdviento) msg += `🎁 Calendario de adviento ${regaloAdviento.dia}/12: -$${descuentoAdviento(totalConCupon()).toLocaleString("es-AR")}\n`;
         msg += `💰 Total productos: $${total.toLocaleString("es-AR")}\n\n`;
       }else{
         msg += `💰 Total productos: $${total.toLocaleString("es-AR")}\n\n`;

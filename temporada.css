@@ -1,0 +1,61 @@
+/* =========================================================
+   Beauty By Anto — estilos de temporada
+   Todo depende de las clases que pone temporada.js en <html>:
+   .navidad y .sin-combos
+   ========================================================= */
+
+/* ---------- combos ocultos ---------- */
+html.sin-combos #combos,
+html.sin-combos a[data-cat="combos"],
+html.sin-combos li:has(> a[data-cat="combos"]) {
+  display: none !important;
+}
+
+/* ---------- logos navideños del header ---------- */
+.brand .logo-navidad-d,
+.brand .logo-navidad-m { display: none; }
+
+html.navidad .brand .logo-desktop { display: none !important; }
+html.navidad .brand .logo-navidad-d {
+  display: block;
+  height: 86px; width: auto; flex-shrink: 0;
+  margin: -4px 0;
+}
+@media (max-width: 700px) {
+  html.navidad .brand .logo-mobile,
+  html.navidad .brand .logo-navidad-d { display: none !important; }
+  html.navidad .brand .logo-navidad-m {
+    display: block;
+    height: 54px; width: auto; margin: 0 auto;
+  }
+}
+
+/* ---------- guirnalda debajo del header ---------- */
+html.navidad header.site-header::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: -15px;
+  height: 16px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='16' viewBox='0 0 120 16'%3E%3Cpath d='M0 2 Q30 16 60 2 Q90 16 120 2' fill='none' stroke='%239bb07a' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='20' cy='9' r='2.6' fill='%23e3157f'/%3E%3Ccircle cx='40' cy='9' r='2.6' fill='%23efd27e'/%3E%3Ccircle cx='80' cy='9' r='2.6' fill='%23ff9dbc'/%3E%3Ccircle cx='100' cy='9' r='2.6' fill='%23ffffff' stroke='%23f7c3d1' stroke-width='.8'/%3E%3Cpath d='M60 3 l-5 -3 v6z M60 3 l5 -3 v6z' fill='%23f26c92'/%3E%3C/svg%3E") repeat-x 0 0 / 120px 16px;
+}
+
+/* ---------- nieve suave en todo el sitio ---------- */
+.bba-nieve {
+  position: fixed; inset: 0;
+  pointer-events: none;
+  z-index: 90;            /* debajo del header (100) y de carritos/modales */
+  overflow: hidden;
+}
+.bba-nieve span {
+  position: absolute; top: -12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 4px rgba(242, 108, 146, .35);
+  animation: bba-cae linear infinite;
+}
+@keyframes bba-cae {
+  to { transform: translate3d(var(--x, 20px), 105vh, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bba-nieve { display: none; }
+}
