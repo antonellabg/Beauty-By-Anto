@@ -59,3 +59,14 @@ html.navidad header.site-header::after {
 @media (prefers-reduced-motion: reduce) {
   .bba-nieve { display: none; }
 }
+
+/* ---------- logo navideño del pie de página ---------- */
+.footer-brand .logo-navidad-footer { display: none; }
+html.navidad .footer-brand img:not(.logo-navidad-footer) { display: none !important; }
+html.navidad .footer-brand .logo-navidad-footer {
+  display: block;
+  height: 150px; width: auto;
+}
+@media (max-width: 700px) {
+  html.navidad .footer-brand .logo-navidad-footer { height: 120px; margin: 0 auto; }
+}
