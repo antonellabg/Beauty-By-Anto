@@ -158,8 +158,8 @@ const ADVIENTO = {
       <path d="M40 9 Q70 -6 100 9 Q90 14 70 8 Q50 14 40 9Z" fill="#fff"/>
     </svg>`;
 
-  function guirnalda() {
-    const W = 820, pts = [], swags = [[0, 410], [410, 820]];
+  function guirnalda(n = 2) {
+    const W = 410 * n, swags = Array.from({ length: n }, (_, i) => [i * 410, (i + 1) * 410]);
     let baubles = '';
     const cols = ['#e3157f', '#fff', '#efd27e', '#ff9dbc', '#fff'];
     swags.forEach(([a, b], s) => {
@@ -171,9 +171,9 @@ const ADVIENTO = {
     const bow = (x) => `<g transform="translate(${x} 9)"><path d="M0 0 l-12 -7 v14z M0 0 l12 -7 v14z" fill="#f26c92"/><circle r="3.4" fill="#e3157f"/><path d="M-2 2 l-5 12 M2 2 l5 12" stroke="#f26c92" stroke-width="3" stroke-linecap="round"/></g>`;
     return `
       <svg viewBox="0 0 ${W} 54" aria-hidden="true">
-        <path d="M0 8 Q205 82 410 8 Q615 82 820 8" fill="none" stroke="#9bb07a" stroke-width="13" stroke-linecap="round"/>
-        <path d="M0 8 Q205 82 410 8 Q615 82 820 8" fill="none" stroke="#7f9a63" stroke-width="6" stroke-dasharray="2 9" stroke-linecap="round"/>
-        ${baubles}${bow(6)}${bow(410)}${bow(814)}
+        <path d="${swags.map(([a, b], i) => (i ? '' : `M${a} 8 `) + `Q${a + 205} 82 ${b} 8`).join(' ')}" fill="none" stroke="#9bb07a" stroke-width="13" stroke-linecap="round"/>
+        <path d="${swags.map(([a, b], i) => (i ? '' : `M${a} 8 `) + `Q${a + 205} 82 ${b} 8`).join(' ')}" fill="none" stroke="#7f9a63" stroke-width="6" stroke-dasharray="2 9" stroke-linecap="round"/>
+        ${baubles}${swags.map(([a]) => bow(a === 0 ? 6 : a)).join('')}${bow(W - 6)}
       </svg>`;
   }
 
@@ -280,7 +280,7 @@ const ADVIENTO = {
       <path d="M0 250 C60 244 120 250 180 246 C240 242 290 248 320 246" stroke="#ffe3ea" stroke-width="1.4" fill="none"/>
     </svg>`;
 
-  const sobre = `
+  const sobre = (sello) => `
     <svg viewBox="0 0 340 220" aria-hidden="true">
       <defs><pattern id="adv-air" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="16" height="16" fill="#fff"/><rect width="7" height="16" fill="#f26c92"/></pattern></defs>
       <rect x="0" y="0" width="340" height="220" rx="8" fill="url(#adv-air)"/>
@@ -298,10 +298,24 @@ const ADVIENTO = {
       </g>
       <g transform="translate(26 136) scale(1.05)">${tulipanG}</g>
       <text x="300" y="192" text-anchor="end" font-family="'Great Vibes', cursive" font-size="26" fill="#e3157f">para vos ♡</text>
-      <g transform="translate(296 44)" opacity=".75"><circle r="19" fill="none" stroke="#f26c92" stroke-width="1.4" stroke-dasharray="3 3"/><text y="4" text-anchor="middle" font-family="'Libre Baskerville', serif" font-size="9" fill="#e3157f">3 DIC</text></g>
+      <g transform="translate(296 44)" opacity=".75"><circle r="19" fill="none" stroke="#f26c92" stroke-width="1.4" stroke-dasharray="3 3"/><text y="4" text-anchor="middle" font-family="'Libre Baskerville', serif" font-size="9" fill="#e3157f">${sello}</text></g>
     </svg>`;
 
   /* ---------- armado ---------- */
+  // v = casita vertical (celu) · h = casita horizontal (compu)
+  const CASAS = {
+    v: { techo: [14, 6, 21, 9], pisos: [[4, 17, 11, 23], [19, 3, 24, 12], [7, 8, 15, 20], [22, 10, 5, 18]], izq: [13], der: [16], swags: 2 },
+    h: { techo: [14, 6, 21, 9, 4, 17, 11, 23], pisos: [[19, 3, 24, 12, 7, 8, 15, 20]], izq: [22, 10, 5], der: [18, 13, 16], swags: 4 },
+  };
+
+  const mano = `
+    <span class="adv-hand" aria-hidden="true">
+      <svg viewBox="0 0 36 44">
+        <path d="M12 4.5c0-2 1.5-3.5 3.3-3.5s3.3 1.5 3.3 3.5v12.3c.6-1.7 2.1-2.7 3.7-2.5 1.5.2 2.6 1.4 2.8 2.8.7-1 1.9-1.5 3.1-1.3 1.7.3 2.8 1.8 2.8 3.5v.5c.7-.5 1.6-.7 2.4-.4 1.5.4 2.4 1.9 2.3 3.5l-.7 9c-.4 5.6-5 9.8-10.6 9.8h-3.7c-3.6 0-7-1.9-8.9-5L1.7 25.8c-1-1.5-.6-3.5.9-4.6 1.4-1 3.3-.7 4.4.6L12 27z" fill="#fff" stroke="#e3157f" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M18.6 17v7M25 18v6M31 20v5" stroke="#f7a8c2" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </span>`;
+
   function ventana(d) {
     const est = [abierto(d) ? 'is-lit' : 'is-locked', esHoy(d) ? 'is-today' : '', vistos.includes(d) && abierto(d) ? 'is-open' : ''].join(' ');
     const label = abierto(d) ? `Ventanita ${d} de diciembre, abrir` : `Ventanita ${d} de diciembre, todavía cerrada`;
@@ -313,89 +327,98 @@ const ADVIENTO = {
         </span></span>
         <span class="adv-num">${d}</span>
         <span class="adv-box">${jardinera}</span>
+        ${esHoy(d) ? mano : ''}
       </button>`;
   }
 
-  function estado() {
+  const puertaHoy = HOY === fechaDe(25);
+  function casa(modo) {
+    const c = CASAS[modo];
+    return `
+      <div class="adv-house ${modo}">
+        <div class="adv-crest">${frontis}</div>
+        <div class="adv-roof">
+          <div class="adv-row">${c.techo.map((d) => `<div class="adv-cell"><span class="adv-dormer">${buhardilla}</span>${ventana(d)}</div>`).join('')}</div>
+        </div>
+        <div class="adv-eave"></div>
+        <div class="adv-body">
+          ${c.pisos.map((f, i) => `
+            ${i === 0 ? `<div class="adv-garland" style="top:-.6em">${guirnalda(c.swags)}</div>` : ''}
+            <div class="adv-row">${f.map(ventana).join('')}</div>
+            <div class="adv-ledge"></div>`).join('')}
+          <div class="adv-ground">
+            <div class="adv-garland" style="top:-.4em">${guirnalda(c.swags)}</div>
+            <div class="adv-sign">${tulipan()}<span class="adv-sign-txt"><b>Beauty By Anto</b><small>LA BELLEZA DE ENCONTRARTE</small></span></div>
+            ${c.izq.map(ventana).join('')}
+            <div class="adv-shop">
+              <div class="adv-awning">${toldo}</div>
+              <span class="adv-cane l">${baston}</span><span class="adv-cane r">${baston}</span>
+              <button type="button" class="adv-door ${abierto(25) ? '' : 'is-locked'} ${puertaHoy ? 'is-today' : ''}" data-day="25" aria-label="Puerta del 25 de diciembre">
+                <span class="adv-door-inner"><span class="adv-wreath">${corona}</span></span>
+                ${puertaHoy ? mano : ''}
+              </button>
+            </div>
+            ${c.der.map(ventana).join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  const nieveSuelo = `<div class="adv-snowbank"><svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18 C20 6 40 8 62 14 C80 19 96 8 118 9 C140 10 156 19 176 13 C186 10 194 11 200 13 V40 H0Z" fill="#fff"/><path d="M0 26 C30 20 60 24 100 22 C140 20 170 24 200 22" fill="none" stroke="#ffe3ea" stroke-width="1.2"/></svg></div>`;
+
+  const jardin = `
+    <svg viewBox="0 0 200 230" aria-hidden="true">
+      <svg x="18" y="40" width="120" height="170" viewBox="0 0 120 170">${arbolBase(2)}</svg>
+      <svg x="120" y="110" width="70" height="100" viewBox="0 0 120 170">${arbolBase(1)}</svg>
+      <svg x="0" y="176" width="44" height="38" viewBox="0 0 60 52">${regalo('#fff', '#f26c92').replace(/^\s*<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')}</svg>
+      <svg x="92" y="184" width="36" height="31" viewBox="0 0 60 52">${regalo('#f9a9c0', '#fff').replace(/^\s*<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')}</svg>
+      <path d="M0 206 C40 196 80 200 120 204 C160 208 180 200 200 202 V230 H0Z" fill="#fff"/>
+    </svg>`;
+
+  function pista() {
     const d = Number(HOY.slice(8, 10)), m = HOY.slice(0, 7);
     if (HOY < fechaDe(3)) {
       const ms = Date.parse(fechaDe(3) + 'T00:00:00-03:00') - Date.parse(HOY + 'T00:00:00-03:00');
       const n = Math.max(1, Math.round(ms / 864e5));
-      return n === 1 ? 'La primera ventanita se abre <b>mañana</b> ♡' : `Faltan <b>${n} días</b> para la primera ventanita ♡`;
+      return n === 1 ? 'La primera ventanita se abre <b>mañana</b> ♡ Mientras tanto, espiá el buzón 💌'
+                     : `Faltan <b>${n} días</b> para la primera ventanita ♡ Mientras tanto, espiá el buzón 💌`;
     }
-    if (m === `${ADVIENTO.año}-12` && d <= 24) return `Hoy se abre la ventanita <b>${d}</b> ✨`;
-    if (HOY === fechaDe(25)) return '¡Hoy se abre <b>la puerta</b>! 🎄';
-    return 'Gracias por abrir cada ventanita ♡';
+    if (m === `${ADVIENTO.año}-12` && d <= 24) return `<span class="adv-hint-ico">👆</span> Tocá la ventanita <b>${d}</b> (la que dice “hoy”) y abrí tu sobre 💌`;
+    if (HOY === fechaDe(25)) return '<span class="adv-hint-ico">👆</span> Tocá <b>la puerta</b> y abrí tu sobre 🎄';
+    return 'Gracias por abrir cada ventanita conmigo ♡';
   }
 
-  const puertaHoy = HOY === fechaDe(25);
   root.innerHTML = `
     <div class="adv-flakes" aria-hidden="true"></div>
     <div class="adv-wrap">
-      <div class="adv-story">
-        <div class="adv-left">
-          <header class="adv-head">
-            <p class="adv-kicker">Calendario de adviento</p>
-            <h2 class="adv-fiestas">Felices fiestas</h2>
-            <p class="adv-title">Cuenta regresiva para Navidad</p>
-          </header>
-          <div class="adv-street">
-            <p class="adv-bubble">psst… hay algo en el buzón ♡</p>
-            <button type="button" class="adv-mailbox" aria-label="Abrir el buzón">${calle}</button>
-          </div>
-        </div>
+      <header class="adv-head">
+        <p class="adv-kicker">Calendario de adviento</p>
+        <h2 class="adv-fiestas">Felices fiestas</h2>
+        <p class="adv-title">Cuenta regresiva para Navidad</p>
+        <p class="adv-hint">${pista()}</p>
+      </header>
 
-        <div class="adv-mail">
-          <button type="button" class="adv-env" aria-label="Abrir la carta">${sobre}</button>
-          <article class="adv-paper" aria-label="Carta">
-            <span class="tape l"></span><span class="tape r"></span>
-            <span class="adv-paper-date">diciembre ${ADVIENTO.año}</span>
-            <h3>Para vos ♡</h3>
-            <p>Te preparé una casita de adviento.</p>
-            <p>A partir del 3 de diciembre, cada día se abre una ventanita con un regalo.</p>
-            <p>Sin espiar antes de tiempo…</p>
-            <p class="adv-paper-script">Cuenta regresiva para Navidad</p>
-            <div class="adv-sign-off"><span class="who">con amor,<b>Anto</b></span>${tulipan(44)}</div>
-          </article>
+      <div class="adv-town">
+        <div class="adv-street">
+          <p class="adv-bubble">psst… hay algo en el buzón ♡</p>
+          <button type="button" class="adv-mailbox" aria-label="Abrir el buzón">${calle}</button>
         </div>
+        <div class="adv-scene adv-scene-h">
+          <div class="adv-stage">${casa('h')}${nieveSuelo}</div>
+        </div>
+        <div class="adv-yard">${jardin}</div>
+      </div>
 
-      <div class="adv-scene">
+      <div class="adv-scene adv-scene-v">
         <div class="adv-stage">
-          <div class="adv-house">
-            <div class="adv-crest">${frontis}</div>
-            <div class="adv-roof">
-              <div class="adv-row">${FILAS[0].map((d) => `<div style="position:relative"><span class="adv-dormer">${buhardilla}</span>${ventana(d)}</div>`).join('')}</div>
-            </div>
-            <div class="adv-eave"></div>
-            <div class="adv-body">
-              ${FILAS.slice(1).map((f, i) => `
-                ${i === 0 ? `<div class="adv-garland" style="top:-.6em">${guirnalda()}</div>` : ''}
-                <div class="adv-row">${f.map(ventana).join('')}</div>
-                <div class="adv-ledge"></div>`).join('')}
-              <div class="adv-ground">
-                <div class="adv-garland" style="top:-.4em">${guirnalda()}</div>
-                <div class="adv-sign">${tulipan()}<span class="adv-sign-txt"><b>Beauty By Anto</b><small>LA BELLEZA DE ENCONTRARTE</small></span></div>
-                ${ventana(13)}
-                <div class="adv-shop">
-                  <div class="adv-awning">${toldo}</div>
-                  <span class="adv-cane l">${baston}</span><span class="adv-cane r">${baston}</span>
-                  <button type="button" class="adv-door ${abierto(25) ? '' : 'is-locked'} ${puertaHoy ? 'is-today' : ''}" data-day="25" aria-label="Puerta del 25 de diciembre">
-                    <span class="adv-door-inner"><span class="adv-wreath">${corona}</span></span>
-                  </button>
-                </div>
-                ${ventana(16)}
-              </div>
-            </div>
-          </div>
+          ${casa('v')}
           <span class="adv-tree l">${arbol(0)}</span>
           <span class="adv-tree r">${arbol(2)}</span>
           <span class="adv-gift a">${regalo('#fff', '#f26c92')}</span>
           <span class="adv-gift b">${regalo('#f9a9c0', '#fff')}</span>
           <span class="adv-gift c">${regalo('#fff', '#c7a450')}</span>
-          <div class="adv-snowbank"><svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18 C20 6 40 8 62 14 C80 19 96 8 118 9 C140 10 156 19 176 13 C186 10 194 11 200 13 V40 H0Z" fill="#fff"/><path d="M0 26 C30 20 60 24 100 22 C140 20 170 24 200 22" fill="none" stroke="#ffe3ea" stroke-width="1.2"/></svg></div>
-          <div class="adv-toast" role="status" aria-live="polite"></div>
+          ${nieveSuelo}
         </div>
-      </div>
       </div>
 
       <div class="adv-foot">
@@ -403,33 +426,10 @@ const ADVIENTO = {
         <div>
           <p class="adv-kicker">A partir del 3 de diciembre</p>
           <p class="adv-script">Vení a buscar tu regalo de cada día ♡</p>
-          <p class="adv-status">${estado()}</p>
         </div>
       </div>
-    </div>`;
-
-  /* ---------- buzón y carta ---------- */
-  const mail = root.querySelector('.adv-mail');
-  const street = root.querySelector('.adv-street');
-  function abrirSobre() {
-    if (mail.classList.contains('is-open')) return;
-    street.classList.add('is-empty');
-    mail.classList.add('is-opening');
-    setTimeout(() => mail.classList.add('is-open'), 650);
-  }
-  root.querySelector('.adv-env').addEventListener('click', abrirSobre);
-  root.querySelector('.adv-mailbox').addEventListener('click', () => {
-    abrirSobre();
-    if (window.matchMedia('(max-width: 999px)').matches) mail.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
-  const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reducido || !('IntersectionObserver' in window)) { abrirSobre(); }
-  else {
-    const io = new IntersectionObserver((en) => {
-      if (en.some((e) => e.isIntersecting)) { io.disconnect(); setTimeout(abrirSobre, 1400); }
-    }, { threshold: 0.6 });
-    io.observe(mail);
-  }
+    </div>
+    <div class="adv-toast" role="status" aria-live="polite"></div>`;
 
   /* ---------- nieve ---------- */
   const flakes = root.querySelector('.adv-flakes');
@@ -437,9 +437,9 @@ const ADVIENTO = {
     const f = document.createElement('span');
     const spark = i % 6 === 0;
     f.className = 'adv-flake' + (spark ? ' spark' : '');
-    const s = spark ? 1 : 0.4 + Math.random() * 0.9;
+    const sz = 0.4 + Math.random() * 0.9;
     f.style.left = Math.random() * 100 + '%';
-    if (!spark) { f.style.width = f.style.height = 3 + s * 5 + 'px'; f.style.opacity = 0.5 + Math.random() * 0.5; }
+    if (!spark) { f.style.width = f.style.height = 3 + sz * 5 + 'px'; f.style.opacity = 0.5 + Math.random() * 0.5; }
     f.style.setProperty('--drift', (Math.random() * 80 - 40).toFixed(0) + 'px');
     f.style.setProperty('--fall', root.offsetHeight + 40 + 'px');
     const dur = 10 + Math.random() * 12;
@@ -448,36 +448,49 @@ const ADVIENTO = {
     flakes.appendChild(f);
   }
 
-  /* ---------- carta del regalo ---------- */
+  /* ---------- sobre + carta ---------- */
+  const INTRO = {
+    intro: true,
+    titulo: '',
+    parrafos: ['Te preparé una casita de adviento.', 'A partir del 3 de diciembre, cada día se abre una ventanita con un regalo.', 'Sin espiar antes de tiempo…'],
+    script: 'Cuenta regresiva para Navidad',
+  };
   const modal = document.createElement('div');
   modal.className = 'adv-modal';
   modal.setAttribute('aria-hidden', 'true');
   modal.innerHTML = `
-    <div class="adv-letter" role="dialog" aria-modal="true" aria-labelledby="adv-l-title">
-      <span class="tape l"></span><span class="tape r"></span>
-      <span class="adv-letter-date"></span>
-      <button type="button" class="adv-close" aria-label="Cerrar">×</button>
-      <h3 id="adv-l-title">Para vos ♡</h3>
-      <div class="adv-l-img"></div>
-      <h4></h4>
-      <p class="adv-l-text"></p>
-      <div class="adv-l-extra"></div>
-      <div class="adv-sign-off"><span class="who">con amor,<b>Anto</b></span>${tulipan(46)}</div>
+    <div class="adv-mstage" role="dialog" aria-modal="true" aria-labelledby="adv-l-title">
+      <button type="button" class="adv-menv" aria-label="Abrir el sobre"></button>
+      <div class="adv-letter">
+        <span class="tape l"></span><span class="tape r"></span>
+        <span class="adv-letter-date"></span>
+        <button type="button" class="adv-close" aria-label="Cerrar">×</button>
+        <h3 id="adv-l-title">Para vos ♡</h3>
+        <div class="adv-l-img"></div>
+        <h4></h4>
+        <div class="adv-l-text"></div>
+        <div class="adv-l-extra"></div>
+        <div class="adv-sign-off"><span class="who">con amor,<b>Anto</b></span>${tulipan(46)}</div>
+      </div>
     </div>`;
   document.body.appendChild(modal);
-  let ultimoFoco = null;
+  const menv = modal.querySelector('.adv-menv');
+  let ultimoFoco = null, t1, t2;
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function abrirCarta(d) {
-    const r = d === 25 ? ADVIENTO.navidad : (ADVIENTO.regalos[d] || ADVIENTO.sorpresa);
-    modal.querySelector('.adv-letter-date').textContent = `${d} de diciembre`;
+  function llenarCarta(d) {
+    const r = d === 'intro' ? INTRO : d === 25 ? ADVIENTO.navidad : (ADVIENTO.regalos[d] || ADVIENTO.sorpresa);
+    modal.querySelector('.adv-letter-date').textContent = d === 'intro' ? `diciembre ${ADVIENTO.año}` : `${d} de diciembre`;
     modal.querySelector('h4').textContent = r.titulo || '';
-    modal.querySelector('.adv-l-text').textContent = r.texto || '';
+    modal.querySelector('h4').style.display = r.titulo ? '' : 'none';
+    const parrafos = r.parrafos || [r.texto || ''];
+    modal.querySelector('.adv-l-text').innerHTML = parrafos.map((p) => `<p>${esc(p)}</p>`).join('') + (r.script ? `<p class="adv-l-script">${esc(r.script)}</p>` : '');
     modal.querySelector('.adv-l-img').innerHTML = r.imagen ? `<img src="${esc(r.imagen)}" alt="${esc(r.titulo || 'Regalo del día')}">` : '';
-    const vigente = d === 25 || HOY_REAL === fechaDe(d);
+    const vigente = d === 'intro' || d === 25 || HOY_REAL === fechaDe(d);
     let extra = '';
-    if (d !== 25 && ADVIENTO.regalos[d]) {
+    if (d !== 'intro' && d !== 25 && ADVIENTO.regalos[d]) {
       if (!vigente) {
         extra += `<p class="adv-note is-past">Este regalo era válido solo el ${d} de diciembre ♡</p>`;
       } else if (r.descuento) {
@@ -494,28 +507,51 @@ const ADVIENTO = {
       const ok = () => { copy.textContent = '¡Copiado!'; setTimeout(() => (copy.textContent = 'Copiar'), 1800); };
       try { navigator.clipboard.writeText(r.codigo).then(ok, ok); } catch (e) { ok(); }
     });
+    menv.innerHTML = sobre(d === 'intro' ? '♡' : `${d} DIC`);
+  }
+
+  function abrirSobre() {
+    clearTimeout(t1); clearTimeout(t2);
+    modal.classList.add('is-opening');
+    t2 = setTimeout(() => {
+      modal.classList.add('is-open');
+      modal.querySelector('.adv-close').focus({ preventScroll: true });
+    }, reducido ? 0 : 650);
+  }
+
+  function abrirCarta(d) {
+    llenarCarta(d);
     ultimoFoco = document.activeElement;
+    modal.classList.remove('is-opening', 'is-open');
     modal.classList.add('is-on');
     modal.setAttribute('aria-hidden', 'false');
-    modal.querySelector('.adv-close').focus();
+    menv.focus({ preventScroll: true });
+    t1 = setTimeout(abrirSobre, reducido ? 0 : 900);
   }
   function cerrarCarta() {
-    modal.classList.remove('is-on');
+    clearTimeout(t1); clearTimeout(t2);
+    modal.classList.remove('is-on', 'is-opening', 'is-open');
     modal.setAttribute('aria-hidden', 'true');
-    if (ultimoFoco) ultimoFoco.focus();
+    if (ultimoFoco) ultimoFoco.focus({ preventScroll: true });
   }
+  menv.addEventListener('click', abrirSobre);
   modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('.adv-close')) cerrarCarta(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.classList.contains('is-on')) cerrarCarta(); });
 
-  /* ---------- clicks ---------- */
+  /* ---------- clicks en la casita y el buzón ---------- */
   const toast = root.querySelector('.adv-toast');
   let tt;
   function aviso(html) {
     toast.innerHTML = html;
     toast.classList.add('is-on');
     clearTimeout(tt);
-    tt = setTimeout(() => toast.classList.remove('is-on'), 2400);
+    tt = setTimeout(() => toast.classList.remove('is-on'), 2600);
   }
+
+  root.querySelector('.adv-mailbox').addEventListener('click', () => {
+    root.querySelector('.adv-street').classList.add('is-empty');
+    abrirCarta('intro');
+  });
 
   root.addEventListener('click', (e) => {
     const el = e.target.closest('.adv-win, .adv-door');
@@ -528,10 +564,12 @@ const ADVIENTO = {
     }
     activarRegalo(d);
     if (el.classList.contains('is-open') || d === 25) { abrirCarta(d); return; }
-    el.classList.add('is-open');
-    el.setAttribute('aria-label', `Ventanita ${d} de diciembre, ver regalo`);
+    root.querySelectorAll(`.adv-win[data-day="${d}"]`).forEach((w) => {
+      w.classList.add('is-open');
+      w.setAttribute('aria-label', `Ventanita ${d} de diciembre, ver regalo`);
+    });
     if (!vistos.includes(d)) { vistos.push(d); guardar(); }
-    setTimeout(() => abrirCarta(d), 750);
+    setTimeout(() => abrirCarta(d), reducido ? 0 : 750);
   });
   }
 })();
