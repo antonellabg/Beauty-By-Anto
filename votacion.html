@@ -32,7 +32,7 @@
     <h1>Votación</h1>
     <p class="sub">Calendario de adviento · ¿qué beneficio se aplica el 5 de diciembre?</p>
     <div id="app" class="card"><p class="muted">Cargando…</p></div>
-    <p class="muted" style="text-align:center">Solo se cuentan los votos de la web. Sumá a mano los de comentarios e historias de Instagram.</p>
+    <p class="muted" style="text-align:center">Cargá los votos de comentarios e historias en "Instagram" y tocá Guardar: se suman a los de la web para elegir el ganador.</p>
   </div>
 
   <script type="module" src="firebase-config-v2.js?v=3"></script>
@@ -43,6 +43,7 @@
       "envio": "Envío gratis en tu compra",
       "sorpresa": "Un regalo sorpresa con tu compra"
     };
+    const DESEMPATE = ["2x1", "20off", "envio", "sorpresa"];
     const ADMINS = ["antobranda07@gmail.com", "beauty.by.anto.makeup@gmail.com"];
     const app = document.getElementById("app");
     let usuario = null;
@@ -56,41 +57,94 @@
       };
     }
 
+    // Cuenta todos los votos de la web y deja el contador al día
+    // (sirve si algún voto se guardó sin sumar al contador).
+    async function recontar(){
+      const { db, collection, getDocs, doc, getDoc, setDoc } = window.firebaseDb;
+      const snap = await getDocs(collection(db, "votosAdviento"));
+      const web = {}; DESEMPATE.forEach(k => web[k] = 0);
+      let miVoto = false;
+      snap.forEach(d => {
+        const o = d.data().opcion;
+        if(o in web) web[o]++;
+        if(usuario && d.id === usuario.uid) miVoto = true;
+      });
+      const ref = doc(db, "votosAdvientoTotales", "conteo");
+      const actual = await getDoc(ref);
+      const datos = actual.exists() ? actual.data() : {};
+      const nuevo = { ...web, ultimoVoto: datos.ultimoVoto || "" };
+      DESEMPATE.forEach(k => nuevo["ig_" + k] = Number(datos["ig_" + k]) || 0);
+      nuevo.ganador = datos.ganador || "";
+      await setDoc(ref, nuevo);
+      return { conteo: nuevo, miVoto };
+    }
+
+    function ganadorDe(c){
+      if(c.ganador && OPCIONES[c.ganador]) return { id: c.ganador, manual: true };
+      let mejor = null, max = 0;
+      DESEMPATE.forEach(k => { const t = (c[k] || 0) + (c["ig_" + k] || 0); if(t > max){ max = t; mejor = k; } });
+      return { id: mejor, manual: false };
+    }
+
     async function cargar(){
-      const { db, collection, getDocs } = window.firebaseDb;
       app.innerHTML = `<p class="muted">Contando votos…</p>`;
       try{
-        const snap = await getDocs(collection(db, "votosAdviento"));
-        const cuenta = {}; Object.keys(OPCIONES).forEach(k => cuenta[k] = 0);
-        let total = 0, miVoto = false;
-        snap.forEach(d => {
-          const o = d.data().opcion;
-          if(o in cuenta){ cuenta[o]++; total++; }
-          if(usuario && d.id === usuario.uid) miVoto = true;
-        });
-        const orden = Object.keys(cuenta).sort((a,b) => cuenta[b] - cuenta[a]);
+        const { conteo: c, miVoto } = await recontar();
+        const totales = {}; let total = 0;
+        DESEMPATE.forEach(k => { totales[k] = (c[k] || 0) + (c["ig_" + k] || 0); total += totales[k]; });
+        const g = ganadorDe(c);
+        const orden = DESEMPATE.slice().sort((a, b) => totales[b] - totales[a]);
         app.innerHTML = orden.map(k => {
-          const pct = total ? Math.round(cuenta[k] * 100 / total) : 0;
+          const pct = total ? Math.round(totales[k] * 100 / total) : 0;
           return `<div class="row">
-            <div class="row-top"><span>${OPCIONES[k]}</span><b>${cuenta[k]} · ${pct}%</b></div>
+            <div class="row-top"><span>${OPCIONES[k]}${g.id === k ? " 🏆" : ""}</span><b>${totales[k]} · ${pct}%</b></div>
             <div class="bar"><span style="width:${pct}%"></span></div>
+            <div class="row-top muted" style="margin-top:6px">
+              <span>Web: ${c[k] || 0}</span>
+              <label>Instagram: <input type="number" min="0" step="1" value="${c["ig_" + k] || 0}" data-ig="${k}" style="width:64px;padding:3px 6px;border:1px solid #ffbbdc;border-radius:8px;font-family:inherit"></label>
+            </div>
           </div>`;
-        }).join("") + `<p class="total">${total} ${total === 1 ? "voto" : "votos"} en la web</p>
+        }).join("") + `
+          <p class="total">${total} ${total === 1 ? "voto" : "votos"} en total</p>
+          <p class="muted" style="text-align:center;margin-top:6px">
+            ${g.id ? `El 5 de diciembre se aplica: <b>${OPCIONES[g.id]}</b>${g.manual ? " (elegido a mano)" : ""}` : "Todavía no hay votos."}
+          </p>
+          <div class="row" style="margin-top:18px">
+            <label class="muted">Ganador a mano (opcional, por ejemplo si hay empate):
+              <select id="manual" style="display:block;margin-top:6px;width:100%;padding:8px;border-radius:10px;border:1px solid #ffbbdc;font-family:inherit">
+                <option value="">— Automático: el más votado —</option>
+                ${DESEMPATE.map(k => `<option value="${k}" ${c.ganador === k ? "selected" : ""}>${OPCIONES[k]}</option>`).join("")}
+              </select>
+            </label>
+          </div>
           <div class="acciones">
-            <button id="recargar">Actualizar</button>
+            <button id="guardar">Guardar votos de Instagram y ganador</button>
+            <button class="sec" id="recargar">Actualizar</button>
             ${miVoto ? `<button class="sec" id="borrarMio">Borrar mi voto de prueba</button>` : ""}
-          </div>`;
+          </div>
+          <p class="muted" id="estado" style="text-align:center;margin-top:8px"></p>`;
+
         document.getElementById("recargar").onclick = cargar;
+        document.getElementById("guardar").onclick = async () => {
+          const { db, doc, updateDoc } = window.firebaseDb;
+          const cambios = { ganador: document.getElementById("manual").value };
+          document.querySelectorAll("[data-ig]").forEach(inp => {
+            cambios["ig_" + inp.dataset.ig] = Math.max(0, parseInt(inp.value, 10) || 0);
+          });
+          document.getElementById("estado").textContent = "Guardando…";
+          try{ await updateDoc(doc(db, "votosAdvientoTotales", "conteo"), cambios); cargar(); }
+          catch(e){ console.error(e); document.getElementById("estado").textContent = "No se pudo guardar 😕"; }
+        };
         const b = document.getElementById("borrarMio");
         if(b) b.onclick = async () => {
-          const { doc, deleteDoc } = window.firebaseDb;
+          const { db, doc, deleteDoc } = window.firebaseDb;
           try{ await deleteDoc(doc(db, "votosAdviento", usuario.uid)); }catch(e){ console.error(e); }
           try{ localStorage.removeItem("bba-adviento-2026-voto"); }catch(e){}
           cargar();
         };
       }catch(err){
         console.error(err);
-        app.innerHTML = `<p class="err">No se pudieron leer los votos. Revisá que estés con la cuenta de admin y que las reglas de Firestore tengan el bloque "votosAdviento".</p>`;
+        app.innerHTML = `<p class="err">No se pudieron leer los votos. Revisá que estés con la cuenta de admin y que las reglas de Firestore tengan el bloque nuevo de la votación.</p>`;
       }
     }
 

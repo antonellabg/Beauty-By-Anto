@@ -27,6 +27,8 @@ const ADVIENTO = {
       descuento: 5000,
       boton: { texto: "Ir a elegir mis productos", link: "productos.html?cat=todos" },
     },
+    // El 5 se abre el beneficio que ganó la votación del 4 (se calcula solo)
+    5: { votado: true, boton: { texto: "Ir a la tienda", link: "productos.html?cat=todos" } },
   },
 
   // Encuesta: ese día se vota tocando el buzón (o su ventanita).
@@ -124,8 +126,10 @@ const ADVIENTO = {
   const KEY_REGALO = KEY + '-regalo';
   function activarRegalo(d) {
     const r = ADVIENTO.regalos[d];
-    if (!r || !r.descuento || HOY_REAL !== fechaDe(d)) return false;
-    try { localStorage.setItem(KEY_REGALO, JSON.stringify({ dia: d, fecha: fechaDe(d), monto: r.descuento })); } catch (e) {}
+    if (!r || !(r.descuento || r.votado) || HOY_REAL !== fechaDe(d)) return false;
+    // La pantalla de pago vuelve a calcular el beneficio por su cuenta
+    // (con la fecha del servidor); acá solo queda anotado que se abrió.
+    try { localStorage.setItem(KEY_REGALO, JSON.stringify({ dia: d, fecha: fechaDe(d), monto: r.descuento || 0 })); } catch (e) {}
     window.dispatchEvent(new CustomEvent('bba-adviento-regalo'));
     return true;
   }
@@ -147,8 +151,19 @@ const ADVIENTO = {
     const real = await horaServidor();
     HOY_REAL = fechaDePrueba() || fmt(real); // la fecha de prueba solo existe en la compu
     HOY = HOY_REAL;
+    await cargarBeneficios();
     iniciar();
   })();
+
+  function cargarBeneficios() {
+    if (window.BBA_BENEFICIOS_ADVIENTO) return Promise.resolve();
+    return new Promise((res) => {
+      const sc = document.createElement('script');
+      sc.src = 'adviento-beneficios.js?v=1';
+      sc.onload = sc.onerror = () => res();
+      document.head.appendChild(sc);
+    });
+  }
 
   function iniciar() {
   /* ---------- dibujos ---------- */
@@ -406,6 +421,7 @@ const ADVIENTO = {
       return n === 1 ? 'La primera ventanita se abre <b>mañana</b> ♡ Mientras tanto, espiá el buzón 💌'
                      : `Faltan <b>${n} días</b> para la primera ventanita ♡ Mientras tanto, espiá el buzón 💌`;
     }
+    if (ENC && HOY === fechaDe(ENC.dia + 1) && ADVIENTO.regalos[ENC.dia + 1] && ADVIENTO.regalos[ENC.dia + 1].votado) return `<span class="adv-hint-ico">👆</span> ¡Ya se contaron los votos! Tocá la ventanita <b>${ENC.dia + 1}</b> y mirá qué beneficio ganó 🎉`;
     if (ENC && HOY === fechaDe(ENC.dia)) return `<span class="adv-hint-ico">📮</span> ¡Hoy se vota! Tocá <b>el buzón</b> o la ventanita <b>${d}</b> y elegí el beneficio de mañana`;
     if (m === `${ADVIENTO.año}-12` && d <= 24) return `<span class="adv-hint-ico">👆</span> Tocá la ventanita <b>${d}</b> (la que dice “hoy”) y abrí tu sobre 💌`;
     if (HOY === fechaDe(25)) return '<span class="adv-hint-ico">👆</span> Tocá <b>la puerta</b> y abrí tu sobre 🎄';
@@ -507,6 +523,7 @@ const ADVIENTO = {
 
   function llenarCarta(d) {
     if (ENC && d === ENC.dia) return llenarEncuesta();
+    if (ADVIENTO.regalos[d] && ADVIENTO.regalos[d].votado) return llenarGanador(d);
     const r = d === 'intro' ? INTRO : d === 25 ? ADVIENTO.navidad : (ADVIENTO.regalos[d] || ADVIENTO.sorpresa);
     modal.querySelector('.adv-letter-date').textContent = d === 'intro' ? `diciembre ${ADVIENTO.año}` : `${d} de diciembre`;
     modal.querySelector('h4').textContent = r.titulo || '';
@@ -598,6 +615,45 @@ const ADVIENTO = {
     });
   }
 
+  async function llenarGanador(d) {
+    const B = window.BBA_BENEFICIOS_ADVIENTO;
+    const r = ADVIENTO.regalos[d];
+    modal.querySelector('.adv-letter-date').textContent = `${d} de diciembre`;
+    menv.innerHTML = sobre(`${d} DIC`);
+    modal.querySelector('.adv-l-img').innerHTML = '';
+    const h4 = modal.querySelector('h4');
+    h4.textContent = 'Contando los votos…'; h4.style.display = '';
+    modal.querySelector('.adv-l-text').innerHTML = '';
+    modal.querySelector('.adv-l-extra').innerHTML = '';
+    const fb = await esperarFirebase();
+    const ganador = B ? await B.leerGanador(fb) : null;
+    const op = ganador && B.opciones[ganador];
+    const vigente = HOY_REAL === fechaDe(d);
+    if (!op) {
+      h4.textContent = '¡Hoy se abre el beneficio ganador!';
+      modal.querySelector('.adv-l-text').innerHTML = `<p>Estamos terminando de contar los votos ♡ Volvé a abrir esta ventanita en un ratito.</p>`;
+      return;
+    }
+    h4.textContent = `Ganó: ${op.titulo}`;
+    const nombres = (op.productos || []).map((id) => {
+      const p = (window.PRODUCTS || []).find((x) => String(x.id) === String(id));
+      return p ? p.title : null;
+    }).filter(Boolean);
+    const lista = nombres.length ? `<ul class="adv-l-lista">${nombres.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
+    const textos = {
+      envio: `<p>¡Gracias por votar! Hoy tu envío es <b>gratis</b> 🚚 Se aplica solo cuando finalizás tu compra.</p>`,
+      sorpresa: `<p>¡Gracias por votar! Hoy cada compra viene con un <b>regalo sorpresa</b> 🎁</p>`,
+      porcentaje: `<p>¡Gracias por votar! Hoy tenés <b>${op.porcentaje}% OFF</b> en estos productos:</p>${lista}<p>El descuento se aplica solo cuando finalizás tu compra.</p>`,
+      '2x1': `<p>¡Gracias por votar! Hoy llevás 2 y pagás 1 en estos productos (podés combinarlos; se paga el de mayor precio):</p>${lista}<p>Se aplica solo cuando finalizás tu compra.</p>`,
+    };
+    modal.querySelector('.adv-l-text').innerHTML = textos[op.tipo] || '';
+    let extra = vigente
+      ? `<p class="adv-note is-ok">✓ Válido solo hoy, ${d} de diciembre, hasta las 23:59, comprando desde este mismo celu o compu.</p>`
+      : `<p class="adv-note is-past">Este beneficio era válido solo el ${d} de diciembre ♡</p>`;
+    if (vigente && r.boton && r.boton.link) extra += `<p class="adv-letter-cta"><a class="adv-btn" href="${esc(r.boton.link)}">${esc(r.boton.texto || 'Ver más')}</a></p>`;
+    modal.querySelector('.adv-l-extra').innerHTML = extra;
+  }
+
   function esperarFirebase() {
     if (window.firebaseDb) return Promise.resolve(window.firebaseDb);
     return new Promise((res) => {
@@ -619,8 +675,22 @@ const ADVIENTO = {
         try { localStorage.setItem('bba-votante', id); } catch (e) {}
       }
     }
+    const datos = { opcion, fecha: fb.serverTimestamp(), conCuenta: !!uid };
     try {
-      await fb.setDoc(fb.doc(fb.db, 'votosAdviento', id), { opcion, fecha: fb.serverTimestamp(), conCuenta: !!uid });
+      // Voto + contador en un solo paso (así el 5 se sabe el ganador
+      // leyendo un único documento).
+      const { writeBatch } = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js');
+      const lote = writeBatch(fb.db);
+      lote.set(fb.doc(fb.db, 'votosAdviento', id), datos);
+      lote.update(fb.doc(fb.db, 'votosAdvientoTotales', 'conteo'), { [opcion]: fb.increment(1), ultimoVoto: id });
+      await lote.commit();
+      try { localStorage.setItem(KEY_VOTO, opcion); } catch (e) {}
+      return 'ok';
+    } catch (e1) {
+      console.warn('Voto con contador no se pudo guardar, pruebo solo el voto:', e1);
+    }
+    try {
+      await fb.setDoc(fb.doc(fb.db, 'votosAdviento', id), datos);
       try { localStorage.setItem(KEY_VOTO, opcion); } catch (e) {}
       return 'ok';
     } catch (err) {

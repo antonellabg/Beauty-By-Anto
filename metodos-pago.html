@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Métodos de pago — Beauty by Anto</title>
   <script type="module" src="firebase-config-v2.js?v=3"></script>
+  <script src="adviento-beneficios.js?v=1"></script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=DM+Serif+Display:ital@0;1&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -188,7 +189,7 @@
     }
   </style>
   <!-- Temporada (Navidad / combos): se prende y apaga desde temporada.js -->
-  <link rel="stylesheet" href="temporada.css?v=2">
+  <link rel="stylesheet" href="temporada.css?v=1">
   <style>html.navidad .brand .logo-navidad-d{ height:70px; margin:0; }</style>
   <script src="temporada.js?v=1"></script>
 </head>
@@ -403,7 +404,7 @@
        contra la fecha del servidor (no la del celu), así un regalo solo
        vale el día que le corresponde. */
     const ADVIENTO_KEY = "bba-adviento-2026-regalo";
-    let regaloAdviento = null; // { dia, monto }
+    let regaloAdviento = null; // { dia, beneficio: { tipo, monto, porcentaje, productos, titulo } }
 
     async function fechaServidorArgentina(){
       try{
@@ -416,22 +417,53 @@
       return todayArgentina();
     }
 
+    function esperarFirebaseDb(){
+      if(window.firebaseDb) return Promise.resolve(window.firebaseDb);
+      return new Promise(res => {
+        const t = setTimeout(() => res(window.firebaseDb || null), 6000);
+        window.addEventListener("firebaseReady", () => { clearTimeout(t); res(window.firebaseDb || null); }, { once:true });
+      });
+    }
+
+    // El beneficio NO se toma de lo que quedó guardado en el navegador:
+    // se vuelve a buscar acá (beneficios fijos en adviento-beneficios.js,
+    // o el ganador de la votación leído de Firestore).
     const regaloAdvientoListo = (async () => {
+      const B = window.BBA_BENEFICIOS_ADVIENTO;
       let g = null;
       try{ g = JSON.parse(localStorage.getItem(ADVIENTO_KEY) || "null"); }catch(e){}
-      if(!g || !(Number(g.monto) > 0)) return;
+      if(!B || !g || !g.dia) return;
       const hoy = await fechaServidorArgentina();
-      if(g.fecha === hoy){
-        regaloAdviento = { dia: g.dia, monto: Number(g.monto) };
-      }else{
+      const fechaDelDia = `${B.año}-12-${String(g.dia).padStart(2, "0")}`;
+      if(g.fecha !== hoy || fechaDelDia !== hoy){
         localStorage.removeItem(ADVIENTO_KEY); // era de otro día: ya no vale
+        return;
       }
+      let beneficio = (B.fijos && B.fijos[g.dia]) || null;
+      if(!beneficio && B.votacion && Number(g.dia) === B.votacion.aplica){
+        const ganador = await B.leerGanador(await esperarFirebaseDb());
+        beneficio = ganador ? B.opciones[ganador] : null;
+      }
+      if(beneficio) regaloAdviento = { dia: Number(g.dia), beneficio };
     })();
 
     // Nunca descuenta más que el total de los productos (el envío no se cubre).
     function descuentoAdviento(base){
       if(!regaloAdviento) return 0;
-      return Math.min(regaloAdviento.monto, Math.max(0, base));
+      const d = window.BBA_BENEFICIOS_ADVIENTO.descuentoDe(regaloAdviento.beneficio, cart);
+      return Math.min(d, Math.max(0, base));
+    }
+
+    // Texto del beneficio para el resumen, el WhatsApp y la notificación.
+    // Devuelve "" si el beneficio no aplica a este carrito.
+    function lineaAdviento(){
+      if(!regaloAdviento) return "";
+      const b = regaloAdviento.beneficio, dia = regaloAdviento.dia;
+      if(b.tipo === "envio") return `🚚 Envío gratis (calendario de adviento ${dia}/12)`;
+      if(b.tipo === "sorpresa") return `🎁 Regalo sorpresa incluido (calendario de adviento ${dia}/12)`;
+      const d = descuentoAdviento(totalConCupon());
+      if(d <= 0) return "";
+      return `🎁 Calendario de adviento ${dia}/12 (${b.titulo}): -$${d.toLocaleString("es-AR")}`;
     }
 
     function renderSummary(){
@@ -463,9 +495,11 @@
 
       const advRow = $("#summaryAdvientoRow");
       const advDesc = descuentoAdviento(total);
-      if(advDesc > 0){
-        $("#summaryAdvientoLabel").textContent = `🎁 Calendario de adviento (${regaloAdviento.dia}/12)`;
-        $("#summaryAdvientoValue").textContent = `-$${advDesc.toFixed(2)}`;
+      const advTipo = regaloAdviento ? regaloAdviento.beneficio.tipo : "";
+      if(advDesc > 0 || advTipo === "envio" || advTipo === "sorpresa"){
+        const etiquetas = { envio: "🚚 Envío gratis", sorpresa: "🎁 Regalo sorpresa incluido" };
+        $("#summaryAdvientoLabel").textContent = `${etiquetas[advTipo] || "🎁 Calendario de adviento"} (${regaloAdviento.dia}/12)`;
+        $("#summaryAdvientoValue").textContent = advDesc > 0 ? `-$${advDesc.toFixed(2)}` : "✓";
         advRow.style.display = "flex";
         total -= advDesc;
       }else{
@@ -614,7 +648,7 @@
 
     function buildResumenTexto(session){
       let texto = cart.map(item => `${item.title} x${item.qty}`).join("\n");
-      if(regaloAdviento) texto += `\n\n🎁 Calendario de adviento ${regaloAdviento.dia}/12: -$${descuentoAdviento(totalConCupon()).toLocaleString("es-AR")}`;
+      if(lineaAdviento()) texto += `\n\n${lineaAdviento()}`;
       texto += `\n\nTotal: $${cartTotal().toLocaleString("es-AR")}`;
       if(session.displayName) texto += `\nCliente: ${session.displayName}`;
       if(session.email) texto += ` (${session.email})`;
@@ -631,7 +665,7 @@
         orderDocRef = await addDoc(collection(db, "pedidos"), {
           items: cart.map(item => ({ id: item.id, title: item.title, price: item.price, qty: item.qty })),
           total: cartTotal(),
-          regaloAdviento: regaloAdviento ? { dia: regaloAdviento.dia, descuento: descuentoAdviento(totalConCupon()) } : null,
+          regaloAdviento: regaloAdviento ? { dia: regaloAdviento.dia, tipo: regaloAdviento.beneficio.tipo, descuento: descuentoAdviento(totalConCupon()) } : null,
           clienteNombre: session.displayName || "",
           clienteEmail: session.email || "",
           clienteTelefono: "",
@@ -697,10 +731,10 @@
       let msg = "¡Hola! Quiero confirmar mi pedido en Beauty by Anto 💕\n\n";
       if(nombre) msg += `Nombre: ${nombre}\n\n`;
       msg += "🛍️ Mi pedido:\n" + lineas.join("\n") + "\n\n";
-      if(appliedCoupon || regaloAdviento){
+      if(appliedCoupon || lineaAdviento()){
         msg += `Subtotal: $${subtotal.toLocaleString("es-AR")}\n`;
         if(appliedCoupon) msg += `🏷️ Código ${appliedCoupon.code} (-${appliedCoupon.percent}%)\n`;
-        if(regaloAdviento) msg += `🎁 Calendario de adviento ${regaloAdviento.dia}/12: -$${descuentoAdviento(totalConCupon()).toLocaleString("es-AR")}\n`;
+        if(lineaAdviento()) msg += `${lineaAdviento()}\n`;
         msg += `💰 Total productos: $${total.toLocaleString("es-AR")}\n\n`;
       }else{
         msg += `💰 Total productos: $${total.toLocaleString("es-AR")}\n\n`;

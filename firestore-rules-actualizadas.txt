@@ -52,5 +52,45 @@ service cloud.firestore {
       allow read, delete: if esAdmin();
       allow create: if request.resource.data.keys().hasOnly(['fecha', 'productoId', 'titulo']);
     }
+  
+
+    // ---------- Calendario de adviento: votación del 4/12 ----------
+    // Cualquiera puede votar UNA sola vez (un voto por cuenta o por
+    // dispositivo; no se puede cambiar ni ver votos ajenos), solo una de
+    // las 4 opciones y solo el 4 de diciembre (hora Argentina). Anto
+    // (admin) puede ver, borrar y votar de prueba cualquier día.
+    function votoNuevoValido() {
+      return request.resource.data.keys().hasOnly(['opcion', 'fecha', 'conCuenta'])
+        && request.resource.data.opcion in ['2x1', '20off', 'envio', 'sorpresa']
+        && request.resource.data.fecha == request.time
+        && (esAdmin() || (
+          request.time >= timestamp.date(2026, 12, 4) + duration.value(3, 'h') &&
+          request.time <  timestamp.date(2026, 12, 5) + duration.value(3, 'h')
+        ));
+    }
+    match /votosAdviento/{votoId} {
+      allow read, delete: if esAdmin();
+      allow create: if votoNuevoValido();
+    }
+
+    // Contador de votos (un solo documento, "conteo"). Lo puede leer
+    // cualquiera recién desde el 5/12, para saber qué beneficio ganó.
+    // Una clienta solo puede sumarle +1 a la opción que votó, en el mismo
+    // paso en que guarda su voto nuevo. Anto lo edita libremente (votos
+    // de Instagram y ganador a mano) desde votacion.html.
+    function sumaUnVoto() {
+      let id = request.resource.data.ultimoVoto;
+      let ruta = /databases/$(database)/documents/votosAdviento/$(id);
+      let op = getAfter(ruta).data.opcion;
+      return !exists(ruta)
+        && existsAfter(ruta)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([op, 'ultimoVoto'])
+        && request.resource.data[op] == resource.data.get(op, 0) + 1;
+    }
+    match /votosAdvientoTotales/{docId} {
+      allow read: if esAdmin() || request.time >= timestamp.date(2026, 12, 5) + duration.value(3, 'h');
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin() || sumaUnVoto();
+    }
   }
 }
