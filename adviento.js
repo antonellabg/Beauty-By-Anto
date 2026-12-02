@@ -29,6 +29,22 @@ const ADVIENTO = {
     },
   },
 
+  // Encuesta: ese día se vota tocando el buzón (o su ventanita).
+  // Cada persona vota una sola vez, y solo ese día.
+  encuesta: {
+    dia: 4,
+    titulo: "Vos elegís el próximo beneficio",
+    texto: "El más votado se aplica el 5 de diciembre. Elegí tu favorito:",
+    imagen: "adviento-dia4-v1.jpg",
+    opciones: [
+      { id: "2x1", texto: "2x1 en productos seleccionados" },
+      { id: "20off", texto: "20% OFF en productos seleccionados" },
+      { id: "envio", texto: "Envío gratis en tu compra" },
+      { id: "sorpresa", texto: "Un regalo sorpresa con tu compra" },
+    ],
+    nota: "También podés votar por comentarios o por historias en Instagram ♡",
+  },
+
   // Mensaje para los días que todavía no tienen regalo cargado
   sorpresa: {
     titulo: "Hoy hay sorpresa",
@@ -61,6 +77,7 @@ const ADVIENTO = {
   ];
   const KEY = 'bba-adviento-' + ADVIENTO.año;
   const pad = (n) => String(n).padStart(2, '0');
+  const ENC = ADVIENTO.encuesta && ADVIENTO.encuesta.dia ? ADVIENTO.encuesta : null;
 
   /* ---------- fecha (hora Argentina, tomada del servidor) ----------
      Se usa la hora del servidor de Firebase y no la de la compu/celu,
@@ -78,10 +95,16 @@ const ADVIENTO = {
     } catch (e) {}
     return new Date();
   }
-  // Solo en la compu (archivo local) se puede simular una fecha: demo.html?adviento=2026-12-10
+  // Simular una fecha (?adviento=2026-12-10) solo se puede en la compu o
+  // con la cuenta de Anto iniciada. Es solo para mirar: los votos y los
+  // descuentos los vuelve a validar el servidor con la fecha real.
+  const ADMINS = ['antobranda07@gmail.com', 'beauty.by.anto.makeup@gmail.com'];
+  function esAdminLocal() {
+    try { const s = JSON.parse(localStorage.getItem('bbaSession') || 'null'); return !!(s && ADMINS.includes(s.email)); } catch (e) { return false; }
+  }
   function fechaDePrueba() {
     const local = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-    if (!local) return null;
+    if (!local && !esAdminLocal()) return null;
     const q = new URLSearchParams(location.search).get('adviento');
     return q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : null;
   }
@@ -383,6 +406,7 @@ const ADVIENTO = {
       return n === 1 ? 'La primera ventanita se abre <b>mañana</b> ♡ Mientras tanto, espiá el buzón 💌'
                      : `Faltan <b>${n} días</b> para la primera ventanita ♡ Mientras tanto, espiá el buzón 💌`;
     }
+    if (ENC && HOY === fechaDe(ENC.dia)) return `<span class="adv-hint-ico">📮</span> ¡Hoy se vota! Tocá <b>el buzón</b> o la ventanita <b>${d}</b> y elegí el beneficio de mañana`;
     if (m === `${ADVIENTO.año}-12` && d <= 24) return `<span class="adv-hint-ico">👆</span> Tocá la ventanita <b>${d}</b> (la que dice “hoy”) y abrí tu sobre 💌`;
     if (HOY === fechaDe(25)) return '<span class="adv-hint-ico">👆</span> Tocá <b>la puerta</b> y abrí tu sobre 🎄';
     return 'Gracias por abrir cada ventanita conmigo ♡';
@@ -400,8 +424,9 @@ const ADVIENTO = {
 
       <div class="adv-town">
         <div class="adv-street">
-          <p class="adv-bubble">psst… hay algo en el buzón ♡</p>
+          <p class="adv-bubble">${ENC && HOY === fechaDe(ENC.dia) ? '📮 ¡hoy se vota acá! ♡' : 'psst… hay algo en el buzón ♡'}</p>
           <button type="button" class="adv-mailbox" aria-label="Abrir el buzón">${calle}</button>
+          ${ENC && HOY === fechaDe(ENC.dia) ? mano : ''}
         </div>
         <div class="adv-scene adv-scene-h">
           <div class="adv-stage">${casa('h')}${nieveSuelo}</div>
@@ -481,6 +506,7 @@ const ADVIENTO = {
   const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function llenarCarta(d) {
+    if (ENC && d === ENC.dia) return llenarEncuesta();
     const r = d === 'intro' ? INTRO : d === 25 ? ADVIENTO.navidad : (ADVIENTO.regalos[d] || ADVIENTO.sorpresa);
     modal.querySelector('.adv-letter-date').textContent = d === 'intro' ? `diciembre ${ADVIENTO.año}` : `${d} de diciembre`;
     modal.querySelector('h4').textContent = r.titulo || '';
@@ -508,6 +534,113 @@ const ADVIENTO = {
       try { navigator.clipboard.writeText(r.codigo).then(ok, ok); } catch (e) { ok(); }
     });
     menv.innerHTML = sobre(d === 'intro' ? '♡' : `${d} DIC`);
+  }
+
+  /* ---------- encuesta ---------- */
+  const ICONOS = {
+    '2x1': `<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="22" fill="#ff7aa5"/><path d="M44 44 A22 22 0 0 1 38 50 L36 40Z" fill="#e3157f"/><text x="29" y="37" text-anchor="middle" font-family="'DM Serif Display', Georgia, serif" font-size="19" fill="#fff">2x1</text></svg>`,
+    '20off': `<svg viewBox="0 0 60 60" aria-hidden="true"><g transform="rotate(40 30 30)"><path d="M16 20 h22 l10 10 -10 10 h-22z" fill="#ff7aa5"/><circle cx="42" cy="30" r="2.6" fill="#dc1537"/></g><text x="28" y="34" text-anchor="middle" font-family="'DM Serif Display', Georgia, serif" font-size="13" fill="#fff" transform="rotate(40 30 30)">20%</text></svg>`,
+    'envio': `<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M6 24 h8 M4 30 h10 M8 36 h6" stroke="#ff7aa5" stroke-width="3" stroke-linecap="round"/><rect x="17" y="18" width="20" height="20" rx="2" fill="#ff7aa5"/><path d="M37 25 h8 l6 7 v6 h-14z" fill="#ff7aa5"/><circle cx="24" cy="41" r="4" fill="#ff7aa5" stroke="#dc1537" stroke-width="2"/><circle cx="45" cy="41" r="4" fill="#ff7aa5" stroke="#dc1537" stroke-width="2"/></svg>`,
+    'sorpresa': `<svg viewBox="0 0 60 60" aria-hidden="true" fill="none" stroke="#ff7aa5" stroke-width="2.4" stroke-linejoin="round"><rect x="15" y="26" width="30" height="22" rx="2"/><rect x="12" y="19" width="36" height="8" rx="2"/><path d="M30 19 v29"/><path d="M30 19 c-4 -8 -14 -8 -12 -2 c1 3 7 3 12 2z M30 19 c4 -8 14 -8 12 -2 c-1 3 -7 3 -12 2z"/></svg>`,
+  };
+  const KEY_VOTO = KEY + '-voto';
+  const textoOpcion = (id) => ((ENC.opciones.find((o) => o.id === id) || {}).texto || id);
+
+  function llenarEncuesta() {
+    const d = ENC.dia;
+    modal.querySelector('.adv-letter-date').textContent = `${d} de diciembre`;
+    const h4 = modal.querySelector('h4');
+    h4.textContent = ENC.titulo; h4.style.display = '';
+    modal.querySelector('.adv-l-img').innerHTML = '';
+    menv.innerHTML = sobre(`${d} DIC`);
+    let ya = null;
+    try { ya = localStorage.getItem(KEY_VOTO); } catch (e) {}
+    const hoyEs = HOY_REAL === fechaDe(d);
+
+    if (!hoyEs) {
+      modal.querySelector('.adv-l-text').innerHTML = HOY_REAL < fechaDe(d)
+        ? `<p>La votación abre el ${d} de diciembre ♡</p>`
+        : `<p>La votación fue el ${d} de diciembre. ¡Gracias por participar! ♡</p>`;
+      modal.querySelector('.adv-l-img').innerHTML = ENC.imagen ? `<img src="${esc(ENC.imagen)}" alt="${esc(ENC.titulo)}">` : '';
+      modal.querySelector('.adv-l-extra').innerHTML = ya ? `<p class="adv-note">Tu voto: <b>${esc(textoOpcion(ya))}</b></p>` : '';
+      return;
+    }
+    if (ya) { mostrarGracias(ya); return; }
+
+    modal.querySelector('.adv-l-text').innerHTML = `<p>${esc(ENC.texto)}</p>`;
+    modal.querySelector('.adv-l-extra').innerHTML = `
+      <form class="adv-poll">
+        <div class="adv-opts" role="radiogroup" aria-label="${esc(ENC.titulo)}">
+          ${ENC.opciones.map((o) => `
+            <label class="adv-opt">
+              <input type="radio" name="adv-voto" value="${esc(o.id)}">
+              <span class="adv-opt-ico">${ICONOS[o.id] || ''}</span>
+              <span class="adv-opt-txt">${esc(o.texto)}</span>
+            </label>`).join('')}
+        </div>
+        <button type="submit" class="adv-btn adv-votar" disabled>Votar ♡</button>
+        <p class="adv-poll-msg" role="status" aria-live="polite"></p>
+        ${ENC.nota ? `<p class="adv-poll-nota">${esc(ENC.nota)}</p>` : ''}
+      </form>`;
+    const form = modal.querySelector('.adv-poll');
+    const btn = form.querySelector('.adv-votar');
+    form.addEventListener('change', () => { btn.disabled = !form.querySelector('input:checked'); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sel = form.querySelector('input:checked');
+      if (!sel) return;
+      btn.disabled = true; btn.textContent = 'Enviando…';
+      const msg = form.querySelector('.adv-poll-msg');
+      const r = await enviarVoto(sel.value);
+      if (r === 'ok' || r === 'ya') { mostrarGracias(sel.value, r === 'ya'); return; }
+      msg.textContent = 'No se pudo guardar tu voto 😕 Probá de nuevo en un ratito, o votá por Instagram.';
+      btn.disabled = false; btn.textContent = 'Votar ♡';
+    });
+  }
+
+  function esperarFirebase() {
+    if (window.firebaseDb) return Promise.resolve(window.firebaseDb);
+    return new Promise((res) => {
+      const t = setTimeout(() => res(window.firebaseDb || null), 6000);
+      window.addEventListener('firebaseReady', () => { clearTimeout(t); res(window.firebaseDb || null); }, { once: true });
+    });
+  }
+
+  async function enviarVoto(opcion) {
+    const fb = await esperarFirebase();
+    if (!fb) return 'error';
+    let uid = null;
+    try { const s = JSON.parse(localStorage.getItem('bbaSession') || 'null'); uid = s && s.uid; } catch (e) {}
+    let id = uid;
+    if (!id) {
+      try { id = localStorage.getItem('bba-votante'); } catch (e) {}
+      if (!id) {
+        id = 'v-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        try { localStorage.setItem('bba-votante', id); } catch (e) {}
+      }
+    }
+    try {
+      await fb.setDoc(fb.doc(fb.db, 'votosAdviento', id), { opcion, fecha: fb.serverTimestamp(), conCuenta: !!uid });
+      try { localStorage.setItem(KEY_VOTO, opcion); } catch (e) {}
+      return 'ok';
+    } catch (err) {
+      console.error('No se pudo guardar el voto:', err);
+      // Si ya existe un voto con esta cuenta/dispositivo, Firestore no deja pisarlo
+      if (err && err.code === 'permission-denied') {
+        try { localStorage.setItem(KEY_VOTO, opcion); } catch (e) {}
+        return 'ya';
+      }
+      return 'error';
+    }
+  }
+
+  function mostrarGracias(opcion, yaHabia) {
+    modal.querySelector('.adv-l-text').innerHTML = yaHabia
+      ? `<p>¡Ya tenías un voto registrado! ♡ Cada persona vota una sola vez.</p>`
+      : `<p>¡Gracias por votar! ♡</p>`;
+    modal.querySelector('.adv-l-extra').innerHTML = `
+      <p class="adv-note is-ok">Elegiste: <b>${esc(textoOpcion(opcion))}</b></p>
+      <p class="adv-l-script">Mañana se abre la ventanita con el beneficio ganador</p>`;
   }
 
   function abrirSobre() {
@@ -550,7 +683,7 @@ const ADVIENTO = {
 
   root.querySelector('.adv-mailbox').addEventListener('click', () => {
     root.querySelector('.adv-street').classList.add('is-empty');
-    abrirCarta('intro');
+    abrirCarta(ENC && HOY === fechaDe(ENC.dia) ? ENC.dia : 'intro');
   });
 
   root.addEventListener('click', (e) => {

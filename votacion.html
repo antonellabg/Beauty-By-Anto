@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Votación — Beauty by Anto</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=DM+Serif+Display&family=Libre+Baskerville:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    *{ box-sizing:border-box; margin:0; padding:0; }
+    body{ font-family:"Libre Baskerville", Georgia, serif; color:#331420; background:#fff8fb; padding:28px 18px 60px; line-height:1.5; }
+    .wrap{ max-width:620px; margin:0 auto; }
+    h1{ font-family:"Great Vibes", cursive; font-weight:400; font-size:clamp(40px,8vw,56px); color:#9c0b5f; text-align:center; }
+    .sub{ text-align:center; color:#8a6673; font-size:14px; margin-bottom:24px; }
+    .card{ background:#fff; border:1px solid #ffbbdc; border-radius:16px; padding:18px 20px; box-shadow:0 6px 18px rgba(51,20,32,.08); margin-bottom:16px; }
+    .row{ margin:14px 0; }
+    .row-top{ display:flex; justify-content:space-between; gap:12px; font-size:14px; margin-bottom:6px; }
+    .row-top b{ color:#9c0b5f; }
+    .bar{ height:14px; border-radius:999px; background:#ffe3ec; overflow:hidden; }
+    .bar span{ display:block; height:100%; background:linear-gradient(90deg,#f26c92,#e3157f); border-radius:999px; }
+    .total{ font-family:"DM Serif Display", serif; font-size:20px; color:#9c0b5f; text-align:center; margin-top:10px; }
+    .muted{ color:#8a6673; font-size:13px; }
+    .err{ color:#c0392b; }
+    button{ font-family:inherit; font-size:14px; font-weight:700; padding:10px 18px; border-radius:999px; border:none; background:#f26c92; color:#fff; cursor:pointer; }
+    button.sec{ background:#fff; color:#9c0b5f; border:1px solid #ffbbdc; font-weight:400; font-size:13px; }
+    .acciones{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Votación</h1>
+    <p class="sub">Calendario de adviento · ¿qué beneficio se aplica el 5 de diciembre?</p>
+    <div id="app" class="card"><p class="muted">Cargando…</p></div>
+    <p class="muted" style="text-align:center">Solo se cuentan los votos de la web. Sumá a mano los de comentarios e historias de Instagram.</p>
+  </div>
+
+  <script type="module" src="firebase-config-v2.js?v=3"></script>
+  <script>
+    const OPCIONES = {
+      "2x1": "2x1 en productos seleccionados",
+      "20off": "20% OFF en productos seleccionados",
+      "envio": "Envío gratis en tu compra",
+      "sorpresa": "Un regalo sorpresa con tu compra"
+    };
+    const ADMINS = ["antobranda07@gmail.com", "beauty.by.anto.makeup@gmail.com"];
+    const app = document.getElementById("app");
+    let usuario = null;
+
+    function pedirLogin(texto){
+      app.innerHTML = `<p style="margin-bottom:12px">${texto}</p>
+        <div class="acciones"><button id="login">Iniciar sesión con Google</button></div>`;
+      document.getElementById("login").onclick = async () => {
+        const { auth, provider, signInWithPopup } = window.firebaseAuth;
+        try{ await signInWithPopup(auth, provider); }catch(e){ console.error(e); }
+      };
+    }
+
+    async function cargar(){
+      const { db, collection, getDocs } = window.firebaseDb;
+      app.innerHTML = `<p class="muted">Contando votos…</p>`;
+      try{
+        const snap = await getDocs(collection(db, "votosAdviento"));
+        const cuenta = {}; Object.keys(OPCIONES).forEach(k => cuenta[k] = 0);
+        let total = 0, miVoto = false;
+        snap.forEach(d => {
+          const o = d.data().opcion;
+          if(o in cuenta){ cuenta[o]++; total++; }
+          if(usuario && d.id === usuario.uid) miVoto = true;
+        });
+        const orden = Object.keys(cuenta).sort((a,b) => cuenta[b] - cuenta[a]);
+        app.innerHTML = orden.map(k => {
+          const pct = total ? Math.round(cuenta[k] * 100 / total) : 0;
+          return `<div class="row">
+            <div class="row-top"><span>${OPCIONES[k]}</span><b>${cuenta[k]} · ${pct}%</b></div>
+            <div class="bar"><span style="width:${pct}%"></span></div>
+          </div>`;
+        }).join("") + `<p class="total">${total} ${total === 1 ? "voto" : "votos"} en la web</p>
+          <div class="acciones">
+            <button id="recargar">Actualizar</button>
+            ${miVoto ? `<button class="sec" id="borrarMio">Borrar mi voto de prueba</button>` : ""}
+          </div>`;
+        document.getElementById("recargar").onclick = cargar;
+        const b = document.getElementById("borrarMio");
+        if(b) b.onclick = async () => {
+          const { doc, deleteDoc } = window.firebaseDb;
+          try{ await deleteDoc(doc(db, "votosAdviento", usuario.uid)); }catch(e){ console.error(e); }
+          try{ localStorage.removeItem("bba-adviento-2026-voto"); }catch(e){}
+          cargar();
+        };
+      }catch(err){
+        console.error(err);
+        app.innerHTML = `<p class="err">No se pudieron leer los votos. Revisá que estés con la cuenta de admin y que las reglas de Firestore tengan el bloque "votosAdviento".</p>`;
+      }
+    }
+
+    function init(){
+      const { auth, onAuthStateChanged } = window.firebaseAuth;
+      onAuthStateChanged(auth, user => {
+        usuario = user;
+        if(!user) return pedirLogin("Iniciá sesión con tu cuenta de admin para ver los votos.");
+        if(!ADMINS.includes(user.email)) return pedirLogin(`Estás con ${user.email}, que no es una cuenta de admin.`);
+        cargar();
+      });
+    }
+    if(window.firebaseAuth) init(); else window.addEventListener("firebaseReady", init, { once:true });
+  </script>
+</body>
+</html>
