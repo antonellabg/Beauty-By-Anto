@@ -28,7 +28,7 @@ const ADVIENTO = {
       boton: { texto: "Ir a elegir mis productos", link: "productos.html?cat=todos" },
     },
     // El 5 se abre el beneficio que ganó la votación del 4 (se calcula solo)
-    5: { votado: true, boton: { texto: "Ir a la tienda", link: "productos.html?cat=todos" } },
+    5: { votado: true, imagen: "adviento-dia5-v1.jpg", boton: { texto: "Ir a la tienda", link: "productos.html?cat=todos" } },
   },
 
   // Encuesta: ese día se vota tocando el buzón (o su ventanita).
@@ -635,6 +635,7 @@ const ADVIENTO = {
       return;
     }
     h4.textContent = `Ganó: ${op.titulo}`;
+    if (r.imagen) modal.querySelector('.adv-l-img').innerHTML = `<img src="${esc(r.imagen)}" alt="${esc(op.titulo)}">`;
     const nombres = (op.productos || []).map((id) => {
       const p = (window.PRODUCTS || []).find((x) => String(x.id) === String(id));
       return p ? p.title : null;

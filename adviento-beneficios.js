@@ -27,6 +27,10 @@ window.BBA_BENEFICIOS_ADVIENTO = {
 
   // Si hay empate, gana la que esté primero en esta lista
   desempate: ["2x1", "20off", "envio", "sorpresa"],
+
+  // Ganador decidido por Anto. Si está puesto, se usa este y no se
+  // cuentan los votos. Dejalo en null para que gane el más votado.
+  ganadorFijo: "envio",
 };
 
 /* ---------- de acá para abajo no hace falta tocar nada ---------- */
@@ -37,6 +41,7 @@ window.BBA_BENEFICIOS_ADVIENTO = {
   // (votos de la web + votos de Instagram que carga Anto). Si Anto eligió
   // un ganador a mano, manda ese.
   B.calcularGanador = function (conteo) {
+    if (B.ganadorFijo && B.opciones[B.ganadorFijo]) return B.ganadorFijo;
     conteo = conteo || {};
     if (conteo.ganador && B.opciones[conteo.ganador]) return conteo.ganador;
     var mejor = null, max = -1;
@@ -49,6 +54,7 @@ window.BBA_BENEFICIOS_ADVIENTO = {
 
   // Lee el ganador desde Firestore (un solo documento). Devuelve el id o null.
   B.leerGanador = async function (fb) {
+    if (B.ganadorFijo && B.opciones[B.ganadorFijo]) return B.ganadorFijo;
     if (!fb) return null;
     try {
       var snap = await fb.getDoc(fb.doc(fb.db, "votosAdvientoTotales", "conteo"));
